@@ -90,12 +90,34 @@ with st.sidebar:
     )
 
     st.markdown("---")
+    st.header("🚀  Initial Conditions")
+
+    y0_1 = st.slider(
+        "Trajectory 1 — start y₀",
+        min_value=-6.0, max_value=6.0, value=0.0, step=0.1,
+        help="Starting neuron state for trajectory 1 (green).",
+    )
+    show_traj2 = st.checkbox("Show second trajectory", value=True)
+    y0_2 = st.slider(
+        "Trajectory 2 — start y₀",
+        min_value=-6.0, max_value=6.0, value=5.0, step=0.1,
+        help="Starting neuron state for trajectory 2 (orange). Proves bistability.",
+        disabled=not show_traj2,
+    )
+
+    st.markdown("---")
     st.header("🔬  Simulation")
 
     n_cycles = st.slider(
         "Simulation cycles",
         min_value=1, max_value=20, value=5,
         help="Total simulation duration = n_cycles × 2π/ω.",
+    )
+    tau = st.slider(
+        "Time constant  τ",
+        min_value=0.1, max_value=5.0, value=1.0, step=0.1,
+        help="τ scales response speed. Equilibria don't change but the trajectory "
+             "may lag behind the fold when τ is large.",
     )
     resolution = st.select_slider(
         "Resolution  (bifurcation curve points)",
@@ -219,23 +241,30 @@ def compute_cusp(
 
 @st.cache_data
 def simulate_trajectory(
-    w: float, theta: float, A: float, omega: float, n_cycles: int
+    w: float, theta: float, tau: float,
+    A: float, omega: float, y0: float, n_cycles: int,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """
-    Integrate  dy/dt = -y + w·σ(y+θ) + A·sin(ωt)  with RK45.
+    Integrate  τ·dy/dt = -y + w·σ(y+θ) + A·sin(ωt)  with RK45.
 
-    Starts at y(0) = 0.  Returns time array, y(t), and I(t).
-    8 000 evaluation points give smooth phase-plane traces.
+    The τ slider scales the time constant: larger τ slows the neuron's
+    response, so it may fail to track folds at high ω.
+
+    Returns time array, y(t), and I(t).
     """
+    def rhs(t, y_vec):
+        y = y_vec[0]
+        I_t = A * np.sin(omega * t)
+        return [(-y + w * sigma(y + theta) + I_t) / tau]
+
     T      = n_cycles * 2.0 * np.pi / omega
     t_eval = np.linspace(0.0, T, 8_000)
 
     sol = solve_ivp(
-        neuron_rhs,
+        rhs,
         t_span=(0.0, T),
-        y0=[0.0],
+        y0=[y0],
         t_eval=t_eval,
-        args=(w, theta, A, omega),
         method="RK45",
         rtol=1e-8,
         atol=1e-10,
@@ -265,9 +294,20 @@ def stability_masked(
     return y_out, I_out
 
 
+def find_sn_I_at_w(w_val: float, w_cusp: np.ndarray,
+                   I_lo: np.ndarray, I_hi: np.ndarray
+                   ) -> tuple[float | None, float | None]:
+    """Interpolate fold-I values at a given w by finding the nearest cusp entry."""
+    if len(w_cusp) == 0 or w_val < w_cusp[0]:
+        return None, None
+    idx = np.searchsorted(w_cusp, w_val)
+    idx = min(idx, len(w_cusp) - 1)
+    return float(I_lo[idx]), float(I_hi[idx])
+
+
 def cusp_tip_analytical(theta: float) -> tuple[float, float]:
     """
-    Analytical location of the cusp tip: the codimension-2 point at w = 4.
+    Analytical location of the cusp tip at w = 4.
     At w = 4: σ'(y+θ) = 1/4 ⟹ σ(y+θ) = 0.5 ⟹ y+θ = 0 ⟹ y = -θ.
     Then  I = y - w·σ(y+θ) = -θ - 4·0.5 = -θ - 2.
     """
@@ -281,23 +321,33 @@ def cusp_tip_analytical(theta: float) -> tuple[float, float]:
 with st.spinner("Computing bifurcation diagrams…"):
     y_bif, I_bif, stab_bif = compute_1d_bifurcation(w, theta, resolution)
     w_cusp, I_cusp_lo, I_cusp_hi = compute_cusp(theta, resolution)
-    t_sim, y_sim, I_sim = simulate_trajectory(w, theta, A, omega, n_cycles)
+    t1, y1, I1 = simulate_trajectory(w, theta, tau, A, omega, y0_1, n_cycles)
+    if show_traj2:
+        t2, y2, I2 = simulate_trajectory(w, theta, tau, A, omega, y0_2, n_cycles)
 
 # Pre-compute masked arrays for stable / unstable branches
 stable_y, stable_I     = stability_masked(y_bif, I_bif, stab_bif, want_stable=True)
 unstable_y, unstable_I = stability_masked(y_bif, I_bif, stab_bif, want_stable=False)
 
-# Analytical cusp tip for the marker
+# Fold I values at current w (for warnings)
+sn_lo, sn_hi = find_sn_I_at_w(w, w_cusp, I_cusp_lo, I_cusp_hi)
+
+# Analytical cusp tip
 I_tip, w_tip = cusp_tip_analytical(theta)
+
+# ─────────────────────────────────────────────────────────────────────────────
+# COLORS
+# ─────────────────────────────────────────────────────────────────────────────
+
+BLUE    = "royalblue"
+ORANGE  = "darkorange"
+RED     = "crimson"
+GREEN   = "#2ca02c"
+PURPLE  = "#9467bd"
 
 # ─────────────────────────────────────────────────────────────────────────────
 # FIGURE 1 — 2-D CUSP DIAGRAM  (I vs w)
 # ─────────────────────────────────────────────────────────────────────────────
-
-BLUE   = "royalblue"
-ORANGE = "darkorange"
-RED    = "crimson"
-GREY   = "slategray"
 
 fig_cusp = go.Figure()
 
@@ -312,8 +362,6 @@ if len(w_cusp) > 0:
         name="Bistable region",
         hoverinfo="skip",
     ))
-
-    # ── Left-fold boundary (lower I, saddle-node) ───────────────────────────
     fig_cusp.add_trace(go.Scatter(
         x=I_cusp_lo, y=w_cusp,
         mode="lines",
@@ -321,8 +369,6 @@ if len(w_cusp) > 0:
         name="Left saddle-node fold  (SN⁻)",
         hovertemplate="I = %{x:.3f}<br>w = %{y:.3f}<extra>Left SN fold</extra>",
     ))
-
-    # ── Right-fold boundary (upper I, saddle-node) ──────────────────────────
     fig_cusp.add_trace(go.Scatter(
         x=I_cusp_hi, y=w_cusp,
         mode="lines",
@@ -331,7 +377,7 @@ if len(w_cusp) > 0:
         hovertemplate="I = %{x:.3f}<br>w = %{y:.3f}<extra>Right SN fold</extra>",
     ))
 
-# ── Cusp tip marker (analytical, w = 4) ─────────────────────────────────────
+# ── Cusp tip marker ──────────────────────────────────────────────────────────
 fig_cusp.add_trace(go.Scatter(
     x=[I_tip], y=[w_tip],
     mode="markers",
@@ -340,23 +386,28 @@ fig_cusp.add_trace(go.Scatter(
     hovertemplate=f"Cusp tip<br>I = {I_tip:.3f}<br>w = 4<extra></extra>",
 ))
 
-# ── Dynamic marker: current w value and I range swept by the sinusoidal input ─
-# The horizontal dashed line spans [-A, +A] at height w.
-# If A > 0 and the line crosses a fold, the system will exhibit hysteresis.
+# ── Dynamic marker: current w and I range swept by the sinusoidal input ──────
 fig_cusp.add_trace(go.Scatter(
     x=[-A, A], y=[w, w],
     mode="lines+markers",
-    line=dict(color=RED, width=2.5, dash="dash"),
-    marker=dict(size=8, color=RED),
-    name=f"Current state  w={w:.1f},  I∈[{-A:.1f}, {A:.1f}]",
-    hovertemplate="I = %{x:.2f}<br>w = %{y:.2f}<extra>Current trajectory range</extra>",
+    line=dict(color=GREEN, width=2.5, dash="dash"),
+    marker=dict(size=8, color=GREEN),
+    name=f"Traj 1  w={w:.1f}, I∈[{-A:.1f},{A:.1f}]",
+    hovertemplate="I = %{x:.2f}<br>w = %{y:.2f}<extra>Traj 1 range</extra>",
 ))
+if show_traj2:
+    fig_cusp.add_trace(go.Scatter(
+        x=[-A, A], y=[w, w],
+        mode="lines+markers",
+        line=dict(color=PURPLE, width=2.0, dash="dot"),
+        marker=dict(size=6, color=PURPLE),
+        name=f"Traj 2  (same w)",
+        hoverinfo="skip",
+    ))
 
 fig_cusp.update_layout(
-    title={
-        "text": "2-D Bifurcation Diagram — Saddle-Node Cusp in (I, w) Space",
-        "font": {"size": 16},
-    },
+    title=dict(text="2-D Bifurcation Diagram — Saddle-Node Cusp in (I, w) Space",
+               font=dict(size=16)),
     xaxis=dict(title="External Input  I", zeroline=True, zerolinewidth=1),
     yaxis=dict(title="Self-connection Weight  w", zeroline=False),
     height=430,
@@ -371,10 +422,7 @@ fig_cusp.update_layout(
 
 fig_1d = go.Figure()
 
-# ── Stable branch (solid line) ───────────────────────────────────────────────
-# NaN values in the arrays automatically produce line breaks in Plotly,
-# so the two stable segments (upper/lower) render separately without an
-# artificial connector crossing the unstable branch.
+# ── Stable branch (solid) ────────────────────────────────────────────────────
 fig_1d.add_trace(go.Scatter(
     x=stable_I, y=stable_y,
     mode="lines",
@@ -384,7 +432,7 @@ fig_1d.add_trace(go.Scatter(
     hovertemplate="I = %{x:.3f}<br>y* = %{y:.3f}<extra>Stable</extra>",
 ))
 
-# ── Unstable branch (dashed line) ───────────────────────────────────────────
+# ── Unstable branch (dashed) ─────────────────────────────────────────────────
 fig_1d.add_trace(go.Scatter(
     x=unstable_I, y=unstable_y,
     mode="lines",
@@ -394,44 +442,73 @@ fig_1d.add_trace(go.Scatter(
     hovertemplate="I = %{x:.3f}<br>y* = %{y:.3f}<extra>Unstable</extra>",
 ))
 
-# ── Simulated trajectory (I(t), y(t)) overlaid ──────────────────────────────
-# Colour the trajectory with a gradient by using a scatter with marker mode
-# for the start/end and a continuous line for the path.
+# ── Saddle-node markers on the 1D diagram ────────────────────────────────────
+if sn_lo is not None and sn_hi is not None:
+    # Find equilibrium y values at the fold points (where stability changes sign)
+    sn_transitions = np.where(np.diff(np.sign(stab_bif)))[0]
+    sn_markers_I, sn_markers_y = [], []
+    for idx in sn_transitions:
+        # Linear interpolation to the exact zero crossing
+        alpha = -stab_bif[idx] / (stab_bif[idx + 1] - stab_bif[idx])
+        I_sn = I_bif[idx] + alpha * (I_bif[idx + 1] - I_bif[idx])
+        y_sn = y_bif[idx] + alpha * (y_bif[idx + 1] - y_bif[idx])
+        sn_markers_I.append(I_sn)
+        sn_markers_y.append(y_sn)
+
+    if sn_markers_I:
+        fig_1d.add_trace(go.Scatter(
+            x=sn_markers_I, y=sn_markers_y,
+            mode="markers+text",
+            marker=dict(size=12, symbol="diamond", color="black",
+                        line=dict(color="white", width=1.5)),
+            text=[f"SN{i+1}" for i in range(len(sn_markers_I))],
+            textposition="top center",
+            name="Saddle-node points",
+            hovertemplate="SN point<br>I = %{x:.3f}<br>y = %{y:.3f}<extra></extra>",
+        ))
+
+# ── Trajectory 1 ─────────────────────────────────────────────────────────────
 fig_1d.add_trace(go.Scatter(
-    x=I_sim, y=y_sim,
+    x=I1, y=y1,
     mode="lines",
-    line=dict(color=RED, width=1.8),
-    opacity=0.80,
-    name="Simulated trajectory  (I(t) → y(t))",
-    hovertemplate="I(t) = %{x:.3f}<br>y(t) = %{y:.3f}<extra>Trajectory</extra>",
+    line=dict(color=GREEN, width=2.0),
+    opacity=0.85,
+    name=f"Traj 1  y₀={y0_1:.1f}",
+    hovertemplate="I(t) = %{x:.3f}<br>y(t) = %{y:.3f}<extra>Traj 1</extra>",
+))
+fig_1d.add_trace(go.Scatter(
+    x=[I1[0]], y=[y1[0]],
+    mode="markers",
+    marker=dict(size=11, symbol="circle", color=GREEN,
+                line=dict(color="white", width=1.5)),
+    name=f"Traj 1 start  (y₀={y0_1:.1f})",
+    hovertemplate=f"Start: y₀={y0_1:.2f}<extra></extra>",
 ))
 
-# ── Trajectory start marker ──────────────────────────────────────────────────
-fig_1d.add_trace(go.Scatter(
-    x=[I_sim[0]], y=[y_sim[0]],
-    mode="markers",
-    marker=dict(size=11, symbol="circle", color="green",
-                line=dict(color="white", width=1.5)),
-    name=f"Start  y(0)=0",
-))
-
-# ── Trajectory end marker ────────────────────────────────────────────────────
-fig_1d.add_trace(go.Scatter(
-    x=[I_sim[-1]], y=[y_sim[-1]],
-    mode="markers",
-    marker=dict(size=11, symbol="square", color="darkred",
-                line=dict(color="white", width=1.5)),
-    name=f"End  t={t_sim[-1]:.1f}",
-))
+# ── Trajectory 2 ─────────────────────────────────────────────────────────────
+if show_traj2:
+    fig_1d.add_trace(go.Scatter(
+        x=I2, y=y2,
+        mode="lines",
+        line=dict(color=PURPLE, width=2.0),
+        opacity=0.85,
+        name=f"Traj 2  y₀={y0_2:.1f}",
+        hovertemplate="I(t) = %{x:.3f}<br>y(t) = %{y:.3f}<extra>Traj 2</extra>",
+    ))
+    fig_1d.add_trace(go.Scatter(
+        x=[I2[0]], y=[y2[0]],
+        mode="markers",
+        marker=dict(size=11, symbol="square", color=PURPLE,
+                    line=dict(color="white", width=1.5)),
+        name=f"Traj 2 start  (y₀={y0_2:.1f})",
+        hovertemplate=f"Start: y₀={y0_2:.2f}<extra></extra>",
+    ))
 
 fig_1d.update_layout(
-    title={
-        "text": (
-            f"1-D Bifurcation Diagram + Simulated Trajectory"
-            f"  (w={w:.1f}, θ={theta:.1f})"
-        ),
-        "font": {"size": 16},
-    },
+    title=dict(
+        text=f"1-D Bifurcation Diagram + Simulated Trajectories  (w={w:.1f}, θ={theta:.1f}, τ={tau:.1f})",
+        font=dict(size=16),
+    ),
     xaxis=dict(title="External Input  I", zeroline=True, zerolinewidth=1),
     yaxis=dict(title="Neuron State  y", zeroline=True, zerolinewidth=1),
     height=520,
@@ -441,57 +518,100 @@ fig_1d.update_layout(
 )
 
 # ─────────────────────────────────────────────────────────────────────────────
+# FIGURE 3 — TIME SERIES
+# ─────────────────────────────────────────────────────────────────────────────
+
+fig_ts = go.Figure()
+
+# Input signal I(t) — same for both trajectories
+fig_ts.add_trace(go.Scatter(
+    x=t1, y=I1,
+    mode="lines",
+    line=dict(color="gray", width=1.5, dash="dot"),
+    name="Input  I(t)",
+    hovertemplate="t = %{x:.2f}<br>I = %{y:.3f}<extra>I(t)</extra>",
+))
+
+# y(t) trajectory 1
+fig_ts.add_trace(go.Scatter(
+    x=t1, y=y1,
+    mode="lines",
+    line=dict(color=GREEN, width=2.0),
+    name=f"y(t) — Traj 1  (y₀={y0_1:.1f})",
+    hovertemplate="t = %{x:.2f}<br>y = %{y:.3f}<extra>Traj 1</extra>",
+))
+
+# y(t) trajectory 2
+if show_traj2:
+    fig_ts.add_trace(go.Scatter(
+        x=t2, y=y2,
+        mode="lines",
+        line=dict(color=PURPLE, width=2.0),
+        name=f"y(t) — Traj 2  (y₀={y0_2:.1f})",
+        hovertemplate="t = %{x:.2f}<br>y = %{y:.3f}<extra>Traj 2</extra>",
+    ))
+
+fig_ts.update_layout(
+    title=dict(
+        text=f"Time Series  y(t) and I(t)  (ω={omega:.1f} rad/s, τ={tau:.1f})",
+        font=dict(size=16),
+    ),
+    xaxis=dict(title="Time  t", zeroline=True, zerolinewidth=1),
+    yaxis=dict(title="State  y  /  Input  I", zeroline=True, zerolinewidth=1),
+    height=360,
+    hovermode="x unified",
+    legend=dict(x=0.01, y=0.99, bgcolor="rgba(255,255,255,0.7)"),
+    margin=dict(t=50, b=40),
+)
+
+# ─────────────────────────────────────────────────────────────────────────────
 # PAGE LAYOUT
 # ─────────────────────────────────────────────────────────────────────────────
 
-# ── Top row: explanation + cusp ──────────────────────────────────────────────
 info_col, cusp_col = st.columns([1, 3])
 
 with info_col:
     st.markdown("### What you see")
     bistable = w > 4.0
     if bistable:
-        st.success(f"**w = {w:.1f} > 4 → bistable regime.**  "
-                   "The S-curve has a fold; two stable branches exist for certain I values.")
+        st.success(f"**w = {w:.1f} > 4 → bistable.**  Two stable branches co-exist for certain I values.")
     else:
-        st.info(f"**w = {w:.1f} ≤ 4 → monostable.**  "
-                "The curve is monotone; every I has exactly one stable equilibrium.")
+        st.info(f"**w = {w:.1f} ≤ 4 → monostable.**  Curve is monotone; every I has one stable equilibrium.")
 
-    # Does the trajectory cross the fold?
-    if bistable and len(I_cusp_lo) > 0:
-        # Find fold I values at current w (interpolate)
-        idx = np.searchsorted(w_cusp, w)
-        if 0 < idx < len(w_cusp):
-            i_lo = float(I_cusp_lo[idx])
-            i_hi = float(I_cusp_hi[idx])
-            crosses = A > abs(i_lo) or A > abs(i_hi)
-            if crosses:
-                st.warning(
-                    f"Amplitude A={A:.1f} is large enough to cross the fold  "
-                    f"(I_fold ≈ [{i_lo:.2f}, {i_hi:.2f}]).  "
-                    "**Expect hysteresis jumps in the trajectory.**"
-                )
-            else:
-                st.info(
-                    f"Amplitude A={A:.1f} stays within the folds  "
-                    f"(I_fold ≈ [{i_lo:.2f}, {i_hi:.2f}]).  "
-                    "Trajectory remains on one branch."
-                )
+    if bistable and sn_lo is not None:
+        crosses = A > abs(sn_lo) or A > abs(sn_hi)
+        if crosses:
+            st.warning(
+                f"A={A:.1f} crosses the fold  "
+                f"(SN ≈ [{sn_lo:.2f}, {sn_hi:.2f}]).  "
+                "**Hysteresis jumps expected.**"
+            )
+        else:
+            st.info(
+                f"A={A:.1f} stays within the folds  "
+                f"(SN ≈ [{sn_lo:.2f}, {sn_hi:.2f}]).  "
+                "Trajectory stays on one branch."
+            )
+
+    if show_traj2 and bistable:
+        st.markdown(
+            "**Two trajectories** from different y₀ will settle on "
+            "**different stable branches** if the system is bistable — "
+            "direct proof of history-dependence."
+        )
 
     st.markdown("---")
     st.markdown(
-        "**Top plot:** Cusp in *(I, w)* space.  "
-        "The dashed red line shows the I-range swept at the current *w*.\n\n"
-        "**Bottom plot:** S-curve of equilibria.  "
-        "The red trajectory shows the actual system path — look for "
-        "**discontinuous jumps** (hysteresis) when it falls off a fold."
+        "**Top:** Cusp in *(I, w)* space.  \n"
+        "**Middle:** S-curve + trajectories.  \n"
+        "**Bottom:** Time series y(t)."
     )
 
 with cusp_col:
     st.plotly_chart(fig_cusp, use_container_width=True)
 
-# ── Full-width 1-D diagram ───────────────────────────────────────────────────
 st.plotly_chart(fig_1d, use_container_width=True)
+st.plotly_chart(fig_ts, use_container_width=True)
 
 # ─────────────────────────────────────────────────────────────────────────────
 # MATHEMATICAL BACKGROUND (COLLAPSIBLE)
@@ -500,7 +620,7 @@ st.plotly_chart(fig_1d, use_container_width=True)
 with st.expander("📐  Mathematical background", expanded=False):
     st.latex(
         r"\frac{dy}{dt} = \frac{1}{\tau}\bigl(-y + w\,\sigma(y+\theta) + I\bigr),"
-        r"\quad \sigma(x) = \frac{1}{1+e^{-x}},\quad \tau=1"
+        r"\quad \sigma(x) = \frac{1}{1+e^{-x}}"
     )
 
     c1, c2 = st.columns(2)
@@ -513,8 +633,7 @@ Equilibria satisfy $f(y)=0$.  Re-arrange:
 
 $$I(y) = y - w\,\sigma(y+\theta)$$
 
-Treating $y$ as the free parameter traces the entire curve, including the fold,
-without the solver getting stuck.
+Treating $y$ as the free parameter traces the entire curve, including the fold.
 
 **Stability** is determined by
 
@@ -525,46 +644,30 @@ $$\frac{\partial f}{\partial y} = -1 + w\,\sigma'(y+\theta)$$
 | $< 0$ | stable node | solid |
 | $> 0$ | unstable node | dashed |
 
-A **saddle-node** bifurcation occurs where this derivative changes sign.
+**Saddle-node (SN)** points are where this derivative changes sign — marked with ◆.
 """
         )
 
     with c2:
-        st.markdown("#### 2-D Cusp (saddle-node locus)")
+        st.markdown("#### 2-D Cusp & Hysteresis")
         st.markdown(
             r"""
 At a saddle-node both conditions hold simultaneously:
-
-$$f = 0 \quad\text{and}\quad \frac{\partial f}{\partial y} = 0$$
-
-i.e.
 
 $$\begin{cases}
 -y + w\,\sigma(y+\theta) + I = 0 \\
 -1 + w\,\sigma'(y+\theta) = 0
 \end{cases}$$
 
-For each $w > 4$ this two-equation system is solved numerically for $(y, I)$
-using `scipy.optimize.fsolve`, seeded with the analytical quadratic solution.
+Solved numerically with `fsolve` for each $w > 4$, seeded analytically.
 
-The two resulting $I$ values are the **left** and **right fold boundaries**.
-Their locus sweeps out the cusp shown above.  The cusp **tip** is at $w=4$.
+**Hysteresis**: two trajectories from different $y_0$ settle on different
+branches for the same parameters — history determines the outcome.
+
+**τ effect**: larger τ slows the neuron; at high ω the trajectory can no
+longer track the fold fast enough → it misses the jump entirely.
 """
         )
-
-    st.markdown("#### Hysteresis (Requirement C)")
-    st.markdown(
-        r"""
-With $I(t) = A\sin(\omega t)$, the ODE is integrated with `scipy.integrate.solve_ivp`.
-Overlaying the phase-plane trajectory $(I(t),\, y(t))$ on the S-curve reveals:
-
-- When $A$ is small, the trajectory stays on one branch and loops smoothly.
-- When $A$ is large enough to push past a fold, the state **snaps** to the other
-  branch — a discontinuous jump visible in the red curve.  Crucially, the jump
-  happens at **different** $I$ values depending on direction of travel, which is
-  the signature of **hysteresis**.
-"""
-    )
 
 # ─────────────────────────────────────────────────────────────────────────────
 # FOOTER
