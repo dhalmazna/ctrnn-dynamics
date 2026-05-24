@@ -429,9 +429,15 @@ fig_ts.update_layout(
 
 fig_3d = go.Figure()
 
-# Main surface, colored by stability indicator
+# Build 2D grids so we can pass (I, w, y_state) as (x, y, z)
+_W_grid = np.tile(w_surf,          (len(y_surf), 1))   # shape (n_y, n_w)
+_Y_grid = np.tile(y_surf[:, None], (1, len(w_surf)))   # shape (n_y, n_w)
+
+# Main surface — x=I (horizontal), y=w (depth), z=y_state (vertical)
 fig_3d.add_trace(go.Surface(
-    x=w_surf, y=y_surf, z=I_surf,
+    x=I_surf,    # 2-D: I values
+    y=_W_grid,   # 2-D: w values
+    z=_Y_grid,   # 2-D: neuron state y (vertical axis)
     surfacecolor=stab_surf,
     colorscale=[
         [0.0, "crimson"],
@@ -450,7 +456,7 @@ fig_3d.add_trace(go.Surface(
     opacity=0.80,
     name="Equilibrium surface",
     showscale=True,
-    hovertemplate="w=%{x:.2f}<br>y=%{y:.2f}<br>I=%{z:.3f}<extra></extra>",
+    hovertemplate="I=%{x:.3f}<br>w=%{y:.2f}<br>y=%{z:.2f}<extra></extra>",
 ))
 
 # Fold curves (saddle-node locus): stab = 0  →  σ'(y+θ) = 1/w
@@ -463,22 +469,22 @@ for _sign, _col, _label in [(+1, "black", "SN fold (upper)"),
     _yf   = _u - theta
     _If   = _yf - _w_fold * _s
     fig_3d.add_trace(go.Scatter3d(
-        x=_w_fold, y=_yf, z=_If,
+        x=_If, y=_w_fold, z=_yf,
         mode="lines",
         line=dict(color=_col, width=5),
         name=_label,
-        hovertemplate="w=%{x:.2f}<br>y=%{y:.2f}<br>I=%{z:.3f}<extra>" + _label + "</extra>",
+        hovertemplate="I=%{x:.3f}<br>w=%{y:.2f}<br>y=%{z:.2f}<extra>" + _label + "</extra>",
     ))
 
 # Current-w slice: the S-curve the 1-D diagram shows
 _y_slice = np.linspace(-8.0, 8.0, 500)
 _I_slice = _y_slice - w * sigma(_y_slice + theta)
 fig_3d.add_trace(go.Scatter3d(
-    x=np.full_like(_y_slice, w), y=_y_slice, z=_I_slice,
+    x=_I_slice, y=np.full_like(_I_slice, w), z=_y_slice,
     mode="lines",
     line=dict(color=GREEN, width=6),
     name=f"Current w = {w:.1f}",
-    hovertemplate=f"w={w:.2f}<br>y=%{{y:.2f}}<br>I=%{{z:.3f}}<extra>w={w:.1f} slice</extra>",
+    hovertemplate=f"I=%{{x:.3f}}<br>w={w:.2f}<br>y=%{{z:.2f}}<extra>w={w:.1f} slice</extra>",
 ))
 
 fig_3d.update_layout(
@@ -486,11 +492,11 @@ fig_3d.update_layout(
         text=f"3-D Equilibrium Surface  I(y,w) = y − w·σ(y+θ),  θ={theta:.1f}",
         font=dict(size=16)),
     scene=dict(
-        xaxis=dict(title="w  (self-weight)", range=[0, 10]),
-        yaxis=dict(title="y  (state)"),
-        zaxis=dict(title="I  (input)"),
+        xaxis=dict(title="I  (input)"),
+        yaxis=dict(title="w  (self-weight)", range=[0, 10]),
+        zaxis=dict(title="y  (state)"),
         camera=dict(eye=dict(x=1.6, y=-1.8, z=1.0)),
-        aspectratio=dict(x=1.0, y=1.2, z=0.8),
+        aspectratio=dict(x=1.2, y=1.0, z=0.8),
     ),
     height=600,
     margin=dict(t=50, b=10, r=10, l=10),
