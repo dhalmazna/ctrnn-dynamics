@@ -110,7 +110,7 @@ def secondary_sn_boundaries(w12, w21, n_pts=800):
 
     # ── y1-nullcline fold tip crossing y2-nullcline ───────────────────────────
     w11_out, w22_out = [], []
-    for w11 in np.linspace(4.002, 10.0, n_pts):
+    for w11 in np.linspace(4.002, 20.0, n_pts):
         disc = 1.0 - 4.0 / w11
         if disc <= 0:
             continue
@@ -130,7 +130,7 @@ def secondary_sn_boundaries(w12, w21, n_pts=800):
         if abs(denom) < 1e-10:
             continue
         w22 = (J2t - np.log(s2 / (1.0 - s2)) - w12 / 2.0) / denom
-        if 0.0 <= w22 <= 10.0:
+        if 0.0 <= w22 <= 20.0:
             w11_out.append(w11)
             w22_out.append(w22)
     if len(w11_out) >= 3:
@@ -138,7 +138,7 @@ def secondary_sn_boundaries(w12, w21, n_pts=800):
 
     # ── y2-nullcline fold tip crossing y1-nullcline (roles swapped) ───────────
     w11_out2, w22_out2 = [], []
-    for w22 in np.linspace(4.002, 10.0, n_pts):
+    for w22 in np.linspace(4.002, 20.0, n_pts):
         disc = 1.0 - 4.0 / w22
         if disc <= 0:
             continue
@@ -158,7 +158,7 @@ def secondary_sn_boundaries(w12, w21, n_pts=800):
         if abs(denom) < 1e-10:
             continue
         w11 = (J1t - np.log(s1 / (1.0 - s1)) - w21 / 2.0) / denom
-        if 0.0 <= w11 <= 10.0:
+        if 0.0 <= w11 <= 20.0:
             w11_out2.append(w11)
             w22_out2.append(w22)
     if len(w11_out2) >= 3:
@@ -197,8 +197,8 @@ with st.sidebar:
 
     st.markdown("---")
     st.subheader("Bifurcation point")
-    w11 = st.slider("Self-weight  w₁₁", 0.0, 10.0, 5.5, 0.05, key="tw_w11")
-    w22 = st.slider("Self-weight  w₂₂", 0.0, 10.0, 5.5, 0.05, key="tw_w22")
+    w11 = st.slider("Self-weight  w₁₁", 0.0, 20.0, 5.5, 0.05, key="tw_w11")
+    w22 = st.slider("Self-weight  w₂₂", 0.0, 20.0, 5.5, 0.05, key="tw_w22")
 
     st.markdown("---")
     st.subheader("Initial conditions")
@@ -218,7 +218,7 @@ with st.sidebar:
 # Stability background: central equilibrium is stable iff
 # (w11-4)(w22-4) ≥ w12·w21  (Beer 1995, derived from Jacobian det/trace)
 _N   = 200
-w_ax = np.linspace(0.0, 10.0, _N)
+w_ax = np.linspace(0.0, 20.0, _N)
 W11g, W22g = np.meshgrid(w_ax, w_ax)
 stab_z = np.sign((W11g - 4.0) * (W22g - 4.0) - w12w21).astype(float)
 
@@ -241,7 +241,7 @@ fig_bif.add_hline(y=4, line=dict(color="rgba(0,0,0,0.18)", width=1, dash="dot"))
 
 # ── Saddle-node hyperbola: (w11−4)(w22−4) = w12·w21 ─────────────────────────
 # Both branches: left (w11<4) and right (w11>4)
-_w11_dense = np.linspace(0.005, 9.995, 4000)
+_w11_dense = np.linspace(0.005, 19.995, 4000)
 _first_sn = True
 for branch in ("left", "right"):
     sel = _w11_dense < 4.0 if branch == "left" else _w11_dense > 4.0
@@ -251,7 +251,7 @@ for branch in ("left", "right"):
     _safe = np.abs(_denom) > 0.04
     _w11b = _w11b[_safe]
     _w22b = 4.0 + w12w21 / (_w11b - 4.0)
-    vis = (_w22b >= 0.0) & (_w22b <= 10.0)
+    vis = (_w22b >= 0.0) & (_w22b <= 20.0)
     if vis.sum() < 2:
         continue
     fig_bif.add_trace(go.Scatter(
@@ -277,7 +277,7 @@ if not symmetric:
     # Hopf segment (dashed navy, segment between diagonal intersections)
     w11_hopf = np.linspace(w11_h1, w11_h2, 300)
     w22_hopf = 8.0 - w11_hopf
-    vis_h = (w11_hopf >= 0) & (w11_hopf <= 10) & (w22_hopf >= 0) & (w22_hopf <= 10)
+    vis_h = (w11_hopf >= 0) & (w11_hopf <= 20) & (w22_hopf >= 0) & (w22_hopf <= 20)
     if vis_h.sum() > 1:
         fig_bif.add_trace(go.Scatter(
             x=w11_hopf[vis_h], y=w22_hopf[vis_h], mode="lines",
@@ -289,7 +289,7 @@ if not symmetric:
     # Extended tr=0 line outside Hopf segment (lighter, for reference)
     for w11_ext_seg in [
         np.linspace(0.0, w11_h1, 150),
-        np.linspace(w11_h2, 10.0, 150),
+        np.linspace(w11_h2, 20.0, 150),
     ]:
         w22_ext = 8.0 - w11_ext_seg
         vis_e = (w22_ext >= 0) & (w22_ext <= 10)
@@ -305,9 +305,9 @@ if not symmetric:
     d2 = 2.0 * np.sqrt(abs(w12w21))    # = 2.0
     _first_diag = True
     for offset in [+d2, -d2]:
-        _w11d = np.linspace(0.0, 10.0, 600)
+        _w11d = np.linspace(0.0, 20.0, 600)
         _w22d = _w11d - offset
-        vis_d = (_w22d >= 0.0) & (_w22d <= 10.0)
+        vis_d = (_w22d >= 0.0) & (_w22d <= 20.0)
         if vis_d.sum() < 2:
             continue
         fig_bif.add_trace(go.Scatter(
@@ -337,20 +337,6 @@ for _w11s, _w22s in _sec_segs:
     ))
     _first_sec = False
 
-# ── Region labels ─────────────────────────────────────────────────────────────
-label_style = dict(showarrow=False)
-if symmetric:
-    fig_bif.add_annotation(x=1.5, y=8.5, text="<b>Stable centre</b>",
-                           font=dict(color="rgba(100,220,80,1.0)", size=11), **label_style)
-    fig_bif.add_annotation(x=7.5, y=1.5, text="<b>Unstable centre</b>",
-                           font=dict(color="rgba(255,110,110,1.0)", size=11), **label_style)
-else:
-    fig_bif.add_annotation(x=1.5, y=9.0, text="<b>Stable centre</b>",
-                           font=dict(color="rgba(100,220,80,1.0)", size=11), **label_style)
-    fig_bif.add_annotation(x=4.0, y=4.7, text="<b>Hopf / limit cycle</b>",
-                           font=dict(color="rgba(120,160,255,1.0)", size=10), **label_style)
-    fig_bif.add_annotation(x=8.0, y=2.0, text="<b>Unstable</b>",
-                           font=dict(color="rgba(255,110,110,1.0)", size=11), **label_style)
 
 # ── Currently selected (w11, w22) marker ─────────────────────────────────────
 fig_bif.add_trace(go.Scatter(
@@ -369,8 +355,8 @@ fig_bif.update_layout(
         text=f"Bifurcation Map  (w₁₂={w12:+.0f}, w₂₁={w21:+.0f})",
         font=dict(size=15),
     ),
-    xaxis=dict(title="Self-weight  w₁₁", range=[0, 10], zeroline=False),
-    yaxis=dict(title="Self-weight  w₂₂", range=[0, 10], zeroline=False),
+    xaxis=dict(title="Self-weight  w₁₁", range=[0, 20], zeroline=False),
+    yaxis=dict(title="Self-weight  w₂₂", range=[0, 20], zeroline=False),
     height=520,
     hovermode="closest",
     legend=dict(x=0.01, y=0.99, bgcolor="rgba(0,0,0,0.45)",
@@ -482,8 +468,6 @@ fig_pp.add_trace(go.Scatter(
     hovertemplate=f"End: J₁={J1_traj[-1]:.3f}, J₂={J2_traj[-1]:.3f}<extra></extra>",
 ))
 
-# J-space is physically bounded: J1 = w21*σ ∈ (min(0,w21), max(0,w21))
-# and J2 = w12*σ ∈ (0, w12). Add a small margin.
 _j1_lo = min(0.0, w21) - 0.08
 _j1_hi = max(0.0, w21) + 0.08
 _j2_lo = min(0.0, w12) - 0.05
