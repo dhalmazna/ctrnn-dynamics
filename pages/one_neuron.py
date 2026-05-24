@@ -9,7 +9,6 @@ ODE:   τ·dy/dt = -y + w·σ(y+θ) + I(t),    σ(x) = 1/(1+e^{-x})
 import numpy as np
 import streamlit as st
 import plotly.graph_objects as go
-from scipy.optimize import fsolve
 from scipy.integrate import solve_ivp
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -148,41 +147,29 @@ def compute_1d_bifurcation(w, theta, n_pts):
 @st.cache_data
 def compute_cusp(theta, n_pts):
     """
-    Numerically find saddle-node locus in (I, w) space via fsolve.
-    At each w > 4: solve  f=0  and  ∂f/∂y=0  simultaneously for (y, I).
+    Analytical saddle-node locus from Hale & Koçak (1991), eq. (6).
+
+    At a fold:  f'(y,w,θ) = 0  →  y = ±2·sech⁻¹(2/√w) − θ
+    Substituted into f = 0 gives closed-form I(w) for both branches:
+
+        lb(w,θ) =  2·ln((√w + √(w−4))/2) − (w + √(w(w−4)))/2 − θ
+        rb(w,θ) = −2·ln((√w + √(w−4))/2) − (w − √(w(w−4)))/2 − θ
+
+    Valid for w ≥ 4 (cusp point at w = 4).
     """
-    w_sweep = np.linspace(4.05, 10.0, n_pts)
+    w = np.linspace(4.0, 10.0, n_pts)
+    valid = w > 4.0
+    w = w[valid]
 
-    def sn_system(vars, w_val):
-        y, I = vars
-        return [
-            -y + w_val * sigma(y + theta) + I,
-            -1.0 + w_val * sigma_prime(y + theta),
-        ]
+    sq_w   = np.sqrt(w)
+    sq_wm4 = np.sqrt(w - 4.0)
+    log_term = np.log((sq_w + sq_wm4) / 2.0)
+    prod_term = np.sqrt(w * (w - 4.0))
 
-    w_found, I_left, I_right = [], [], []
-    for wv in w_sweep:
-        disc = 1.0 - 4.0 / wv
-        if disc < 0.0:
-            continue
-        branch_I = []
-        for sign in (+1.0, -1.0):
-            s0  = np.clip((1.0 + sign * np.sqrt(disc)) / 2.0, 1e-7, 1.0 - 1e-7)
-            u0  = np.log(s0 / (1.0 - s0))
-            y0_ = u0 - theta
-            I0  = y0_ - wv * s0
-            try:
-                sol, _, ier, _ = fsolve(sn_system, [y0_, I0], args=(wv,), full_output=True)
-                if ier == 1:
-                    branch_I.append(sol[1])
-            except Exception:
-                pass
-        if len(branch_I) == 2:
-            w_found.append(wv)
-            I_left.append(min(branch_I))
-            I_right.append(max(branch_I))
+    I_lo = 2.0 * log_term - (w + prod_term) / 2.0 - theta   # left  (lower I)
+    I_hi = -2.0 * log_term - (w - prod_term) / 2.0 - theta  # right (upper I)
 
-    return np.array(w_found), np.array(I_left), np.array(I_right)
+    return w, I_lo, I_hi
 
 
 @st.cache_data
@@ -610,7 +597,7 @@ longer track the fold fast enough — it misses the jump entirely.
 st.markdown("---")
 st.caption(
     "CTRNN Bifurcation Explorer · Nonlinear Dynamics project · "
-    "Methods: `scipy.optimize.fsolve` for equilibria & cusp, "
+    "Methods: analytical continuation (Hale & Koçak 1991) for S-curve & cusp, "
     "`scipy.integrate.solve_ivp` (RK45) for trajectories, "
     "Plotly for interactive plots."
 )
