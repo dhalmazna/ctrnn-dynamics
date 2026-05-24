@@ -341,16 +341,16 @@ for _w11s, _w22s in _sec_segs:
 label_style = dict(showarrow=False)
 if symmetric:
     fig_bif.add_annotation(x=1.5, y=8.5, text="<b>Stable centre</b>",
-                           font=dict(color="rgba(44,160,44,0.9)", size=11), **label_style)
+                           font=dict(color="rgba(100,220,80,1.0)", size=11), **label_style)
     fig_bif.add_annotation(x=7.5, y=1.5, text="<b>Unstable centre</b>",
-                           font=dict(color="rgba(214,39,40,0.9)", size=11), **label_style)
+                           font=dict(color="rgba(255,110,110,1.0)", size=11), **label_style)
 else:
     fig_bif.add_annotation(x=1.5, y=9.0, text="<b>Stable centre</b>",
-                           font=dict(color="rgba(44,160,44,0.9)", size=11), **label_style)
+                           font=dict(color="rgba(100,220,80,1.0)", size=11), **label_style)
     fig_bif.add_annotation(x=4.0, y=4.7, text="<b>Hopf / limit cycle</b>",
-                           font=dict(color="navy", size=10), **label_style)
+                           font=dict(color="rgba(120,160,255,1.0)", size=10), **label_style)
     fig_bif.add_annotation(x=8.0, y=2.0, text="<b>Unstable</b>",
-                           font=dict(color="rgba(214,39,40,0.9)", size=11), **label_style)
+                           font=dict(color="rgba(255,110,110,1.0)", size=11), **label_style)
 
 # ── Currently selected (w11, w22) marker ─────────────────────────────────────
 fig_bif.add_trace(go.Scatter(
@@ -373,8 +373,8 @@ fig_bif.update_layout(
     yaxis=dict(title="Self-weight  w₂₂", range=[0, 10], zeroline=False),
     height=520,
     hovermode="closest",
-    legend=dict(x=0.01, y=0.99, bgcolor="rgba(255,255,255,0.88)",
-                font=dict(size=11)),
+    legend=dict(x=0.01, y=0.99, bgcolor="rgba(0,0,0,0.45)",
+                font=dict(size=11, color="white")),
     margin=dict(t=55, b=45),
 )
 
@@ -397,7 +397,7 @@ with st.spinner("Computing…"):
     nc1_J1, nc1_J2, nc1_stab, nc2_J1, nc2_J2, nc2_stab = compute_nullclines(
         w11, w12, w21, w22, th1, th2, resolution
     )
-    t_sim, y1_sim, y2_sim, J1_traj, J2_traj = simulate_2neuron(
+    _, _, _, J1_traj, J2_traj = simulate_2neuron(
         w11, w12, w21, w22, th1, th2, y1_0, y2_0, t_end
     )
 
@@ -427,125 +427,87 @@ st.info(
 )
 
 # ─────────────────────────────────────────────────────────────────────────────
-# BOTTOM SECTION — two columns
+# PHASE PORTRAIT — (J1, J2) synaptic input space
 # ─────────────────────────────────────────────────────────────────────────────
 
-col_pp, col_ts = st.columns(2)
+fig_pp = go.Figure()
 
-# ── LEFT: Phase portrait in (J1, J2) synaptic input space ────────────────────
+# y1-nullcline (stable: solid, unstable: dashed)
+fig_pp.add_trace(go.Scatter(
+    x=nc1_J1_s, y=nc1_J2_s, mode="lines",
+    line=dict(color=C_NC1, width=2.5), connectgaps=False,
+    name="ẏ₁=0  (stable)",
+    hovertemplate="J₁=%{x:.3f}<br>J₂=%{y:.3f}<extra>ẏ₁=0 stable</extra>",
+))
+fig_pp.add_trace(go.Scatter(
+    x=nc1_J1_u, y=nc1_J2_u, mode="lines",
+    line=dict(color=C_NC1, width=1.5, dash="dash"), connectgaps=False,
+    name="ẏ₁=0  (unstable)",
+    hovertemplate="J₁=%{x:.3f}<br>J₂=%{y:.3f}<extra>ẏ₁=0 unstable</extra>",
+))
 
-with col_pp:
-    fig_pp = go.Figure()
+# y2-nullcline (stable: solid, unstable: dashed)
+fig_pp.add_trace(go.Scatter(
+    x=nc2_J1_s, y=nc2_J2_s, mode="lines",
+    line=dict(color=C_NC2, width=2.5), connectgaps=False,
+    name="ẏ₂=0  (stable)",
+    hovertemplate="J₁=%{x:.3f}<br>J₂=%{y:.3f}<extra>ẏ₂=0 stable</extra>",
+))
+fig_pp.add_trace(go.Scatter(
+    x=nc2_J1_u, y=nc2_J2_u, mode="lines",
+    line=dict(color=C_NC2, width=1.5, dash="dash"), connectgaps=False,
+    name="ẏ₂=0  (unstable)",
+    hovertemplate="J₁=%{x:.3f}<br>J₂=%{y:.3f}<extra>ẏ₂=0 unstable</extra>",
+))
 
-    # y1-nullcline (stable: solid, unstable: dashed)
-    fig_pp.add_trace(go.Scatter(
-        x=nc1_J1_s, y=nc1_J2_s, mode="lines",
-        line=dict(color=C_NC1, width=2.5), connectgaps=False,
-        name="ẏ₁=0  (stable)",
-        hovertemplate="J₁=%{x:.3f}<br>J₂=%{y:.3f}<extra>ẏ₁=0 stable</extra>",
-    ))
-    fig_pp.add_trace(go.Scatter(
-        x=nc1_J1_u, y=nc1_J2_u, mode="lines",
-        line=dict(color=C_NC1, width=1.5, dash="dash"), connectgaps=False,
-        name="ẏ₁=0  (unstable)",
-        hovertemplate="J₁=%{x:.3f}<br>J₂=%{y:.3f}<extra>ẏ₁=0 unstable</extra>",
-    ))
+# Trajectory
+fig_pp.add_trace(go.Scatter(
+    x=J1_traj, y=J2_traj, mode="lines",
+    line=dict(color=C_TRAJ, width=1.8), opacity=0.85,
+    name=f"Trajectory  (y₁₀={y1_0:.1f}, y₂₀={y2_0:.1f})",
+    hovertemplate="J₁=%{x:.3f}<br>J₂=%{y:.3f}<extra>Trajectory</extra>",
+))
+fig_pp.add_trace(go.Scatter(
+    x=[J1_traj[0]], y=[J2_traj[0]], mode="markers",
+    marker=dict(size=10, color="rgba(220,220,220,1)", symbol="circle",
+                line=dict(color="white", width=1.5)),
+    name="Start",
+    hovertemplate=f"Start: J₁={J1_traj[0]:.3f}, J₂={J2_traj[0]:.3f}<extra></extra>",
+))
+fig_pp.add_trace(go.Scatter(
+    x=[J1_traj[-1]], y=[J2_traj[-1]], mode="markers",
+    marker=dict(size=10, color="darkred", symbol="square",
+                line=dict(color="white", width=1.5)),
+    name=f"End  (t={t_end:.0f})",
+    hovertemplate=f"End: J₁={J1_traj[-1]:.3f}, J₂={J2_traj[-1]:.3f}<extra></extra>",
+))
 
-    # y2-nullcline (stable: solid, unstable: dashed)
-    fig_pp.add_trace(go.Scatter(
-        x=nc2_J1_s, y=nc2_J2_s, mode="lines",
-        line=dict(color=C_NC2, width=2.5), connectgaps=False,
-        name="ẏ₂=0  (stable)",
-        hovertemplate="J₁=%{x:.3f}<br>J₂=%{y:.3f}<extra>ẏ₂=0 stable</extra>",
-    ))
-    fig_pp.add_trace(go.Scatter(
-        x=nc2_J1_u, y=nc2_J2_u, mode="lines",
-        line=dict(color=C_NC2, width=1.5, dash="dash"), connectgaps=False,
-        name="ẏ₂=0  (unstable)",
-        hovertemplate="J₁=%{x:.3f}<br>J₂=%{y:.3f}<extra>ẏ₂=0 unstable</extra>",
-    ))
+# J-space is physically bounded: J1 = w21*σ ∈ (min(0,w21), max(0,w21))
+# and J2 = w12*σ ∈ (0, w12). Add a small margin.
+_j1_lo = min(0.0, w21) - 0.08
+_j1_hi = max(0.0, w21) + 0.08
+_j2_lo = min(0.0, w12) - 0.05
+_j2_hi = max(0.0, w12) + 0.08
 
-    # Trajectory
-    fig_pp.add_trace(go.Scatter(
-        x=J1_traj, y=J2_traj, mode="lines",
-        line=dict(color=C_TRAJ, width=1.8), opacity=0.85,
-        name=f"Trajectory  (y₁₀={y1_0:.1f}, y₂₀={y2_0:.1f})",
-        hovertemplate="J₁=%{x:.3f}<br>J₂=%{y:.3f}<extra>Trajectory</extra>",
-    ))
-    fig_pp.add_trace(go.Scatter(
-        x=[J1_traj[0]], y=[J2_traj[0]], mode="markers",
-        marker=dict(size=10, color="black", symbol="circle",
-                    line=dict(color="white", width=1.5)),
-        name="Start",
-        hovertemplate=f"Start: J₁={J1_traj[0]:.3f}, J₂={J2_traj[0]:.3f}<extra></extra>",
-    ))
-    fig_pp.add_trace(go.Scatter(
-        x=[J1_traj[-1]], y=[J2_traj[-1]], mode="markers",
-        marker=dict(size=10, color="darkred", symbol="square",
-                    line=dict(color="white", width=1.5)),
-        name=f"End  (t={t_end:.0f})",
-        hovertemplate=f"End: J₁={J1_traj[-1]:.3f}, J₂={J2_traj[-1]:.3f}<extra></extra>",
-    ))
-
-    # J-space is physically bounded: J1 = w21*σ ∈ (min(0,w21), max(0,w21))
-    # and J2 = w12*σ ∈ (0, w12). Add a small margin.
-    _j1_lo = min(0.0, w21) - 0.08
-    _j1_hi = max(0.0, w21) + 0.08
-    _j2_lo = min(0.0, w12) - 0.05
-    _j2_hi = max(0.0, w12) + 0.08
-
-    fig_pp.update_layout(
-        title=dict(
-            text=f"Phase Portrait in Synaptic Input Space",
-            font=dict(size=13),
-        ),
-        xaxis=dict(
-            title="J₁ = w₂₁·σ(y₂+θ₂)",
-            range=[_j1_lo, _j1_hi],
-            zeroline=True, zerolinewidth=1, zerolinecolor="rgba(0,0,0,0.3)",
-        ),
-        yaxis=dict(
-            title="J₂ = w₁₂·σ(y₁+θ₁)",
-            range=[_j2_lo, _j2_hi],
-            zeroline=True, zerolinewidth=1, zerolinecolor="rgba(0,0,0,0.3)",
-        ),
-        height=480,
-        hovermode="closest",
-        legend=dict(x=1.01, y=1.0, bgcolor="rgba(255,255,255,0.88)",
-                    font=dict(size=11)),
-        margin=dict(t=50, b=45, r=170),
-    )
-    st.plotly_chart(fig_pp, use_container_width=True)
-
-# ── RIGHT: Time series y1(t), y2(t) ──────────────────────────────────────────
-
-with col_ts:
-    fig_ts = go.Figure()
-
-    fig_ts.add_trace(go.Scatter(
-        x=t_sim, y=y1_sim, mode="lines",
-        line=dict(color="#1f77b4", width=2.0),
-        name="y₁(t)",
-        hovertemplate="t=%{x:.1f}<br>y₁=%{y:.3f}<extra></extra>",
-    ))
-    fig_ts.add_trace(go.Scatter(
-        x=t_sim, y=y2_sim, mode="lines",
-        line=dict(color="#ff7f0e", width=2.0),
-        name="y₂(t)",
-        hovertemplate="t=%{x:.1f}<br>y₂=%{y:.3f}<extra></extra>",
-    ))
-
-    fig_ts.update_layout(
-        title=dict(text="Time Series", font=dict(size=13)),
-        xaxis=dict(title="Time  t"),
-        yaxis=dict(title="State  y"),
-        height=480,
-        hovermode="x unified",
-        legend=dict(x=0.01, y=0.99, bgcolor="rgba(255,255,255,0.88)",
-                    font=dict(size=12)),
-        margin=dict(t=50, b=45),
-    )
-    st.plotly_chart(fig_ts, use_container_width=True)
+fig_pp.update_layout(
+    title=dict(text="Phase Portrait in Synaptic Input Space", font=dict(size=13)),
+    xaxis=dict(
+        title="J₁ = w₂₁·σ(y₂+θ₂)",
+        range=[_j1_lo, _j1_hi],
+        zeroline=True, zerolinewidth=1, zerolinecolor="rgba(180,180,180,0.4)",
+    ),
+    yaxis=dict(
+        title="J₂ = w₁₂·σ(y₁+θ₁)",
+        range=[_j2_lo, _j2_hi],
+        zeroline=True, zerolinewidth=1, zerolinecolor="rgba(180,180,180,0.4)",
+    ),
+    height=500,
+    hovermode="closest",
+    legend=dict(x=1.01, y=1.0, bgcolor="rgba(0,0,0,0.45)",
+                font=dict(size=11, color="white")),
+    margin=dict(t=50, b=45, r=170),
+)
+st.plotly_chart(fig_pp, use_container_width=True)
 
 # ─────────────────────────────────────────────────────────────────────────────
 # MATHEMATICAL BACKGROUND (COLLAPSIBLE)
