@@ -1,0 +1,323 @@
+% compile:  latexmk -pdf  (reads .latexmkrc → outputs to build/)
+% or:       pdflatex -output-directory=build presentation.tex  (twice)
+
+\documentclass[aspectratio=169,10pt]{beamer}
+
+\usetheme{Boadilla}
+\usecolortheme{beaver}
+\setbeamertemplate{navigation symbols}{}
+\setbeamerfont{frametitle}{series=\bfseries}
+
+\usepackage{amsmath,amssymb,mathtools}
+\usepackage{booktabs}
+\usepackage{graphicx}
+
+\graphicspath{{../matcont/}}
+
+% ── document info ──────────────────────────────────────────────────────────────
+\title{Bifurcations in Small CTRNNs}
+\subtitle{\small Beer (1995) \textit{On the Dynamics of Small Continuous-Time Recurrent Neural Networks}}
+\author{}          % TODO: your name
+\institute{Nonlinear Dynamics}
+\date{\today}
+
+% ── convenience macros ─────────────────────────────────────────────────────────
+\newcommand{\sig}{\sigma}
+\newcommand{\half}{\tfrac{1}{2}}
+
+% ══════════════════════════════════════════════════════════════════════════════
+\begin{document}
+% ══════════════════════════════════════════════════════════════════════════════
+
+\begin{frame}
+  \titlepage
+\end{frame}
+
+% ─────────────────────────────────────────────────────────────────────────────
+\section{Theory}
+% ─────────────────────────────────────────────────────────────────────────────
+
+\begin{frame}{Continuous-Time Recurrent Neural Networks}
+
+  \textbf{General model} \;($N$ neurons, $\tau_i = 1$):
+  \[
+    \dot{y}_i \;=\; -y_i
+      + \sum_{j=1}^{N} w_{ij}\,\sig(y_j + \theta_j)
+      + I_i(t),
+    \qquad
+    \sig(x) = \frac{1}{1+e^{-x}}
+  \]
+
+  \bigskip
+  \begin{columns}[T]
+    \begin{column}{0.44\textwidth}
+      \textbf{Variables}\\[4pt]
+      \begin{tabular}{@{}ll@{}}
+        $y_i$                    & membrane potential     \\
+        $\sig(y_i{+}\theta_i)$  & firing rate $\in(0,1)$ \\
+        $w_{ij}$                 & synaptic weight        \\
+        $\theta_i$               & bias                   \\
+        $I_i(t)$                 & external input         \\
+      \end{tabular}
+    \end{column}
+    \begin{column}{0.52\textwidth}
+      \textbf{Why CTRNNs?}
+      \begin{itemize}
+        \item Universal approximators of smooth dynamical systems
+        \item Small networks ($N\!=\!1,2$) admit complete bifurcation analysis
+        \item Rich repertoire: fixed points, limit cycles, hysteresis
+        \item Biologically plausible model of neural dynamics
+      \end{itemize}
+    \end{column}
+  \end{columns}
+
+\end{frame}
+
+% ─────────────────────────────────────────────────────────────────────────────
+\section{1-Neuron}
+% ─────────────────────────────────────────────────────────────────────────────
+
+\begin{frame}{1-Neuron: Dynamics \& Bifurcations}
+
+  \[
+    \tau\,\dot{y} \;=\; -y + w\,\sig(y + \theta) + I
+  \]
+
+  \begin{columns}[T]
+    \begin{column}{0.50\textwidth}
+      \textbf{Equilibria} ($\dot y = 0$):
+      \[
+        I \;=\; \underbrace{y - w\,\sig(y+\theta)}_{\mathcal{S}(y,\,w)}
+      \]
+      The surface $\mathcal{S}$ develops a \textbf{fold} for $w > 4$:
+      \[
+        \frac{\partial \mathcal{S}}{\partial y} = 0
+        \;\Leftrightarrow\;
+        w\cdot\sig'(y+\theta) = 1
+      \]
+      Since $\max \sig' = \tfrac{1}{4}$ (at $y{+}\theta=0$),
+      folds require $w > 4$.
+
+      \medskip
+      \textbf{Fold curve} — computed analytically (Hale \& Ko\c{c}ak):
+      \[
+        s(1-s) = \frac{1}{w},
+        \quad
+        I_{\mathrm{fold}} = \ln\!\frac{s}{1-s} - \theta - ws
+      \]
+    \end{column}
+    \begin{column}{0.46\textwidth}
+      \textbf{Phenomena explored in the app:}
+      \begin{itemize}
+        \item \textbf{Bistability}: three equilibria (stable–unstable–stable)
+        \item \textbf{Hysteresis}: slow $I(t)\nearrow$ then $\searrow$ → jumps at different thresholds
+        \item \textbf{History dependence}: system remembers which branch it was on
+        \item \textbf{Cusp}: fold curve tips meet at $w=4$; monostable for $w<4$
+      \end{itemize}
+    \end{column}
+  \end{columns}
+
+\end{frame}
+
+% ─────────────────────────────────────────────────────────────────────────────
+
+\begin{frame}{1-Neuron: Numerical Continuation (MatCont)}
+
+  Parameters: $\tau=1,\; w=8,\; \theta=-4$; free parameter $I$.
+
+  \begin{columns}[T]
+    \begin{column}{0.46\textwidth}
+      \centering
+      \includegraphics[width=\linewidth]{1d}\\[4pt]
+      \small
+      Equilibrium branch $y^*$ vs.\ $I$.\\
+      \textcolor{blue}{Blue} = stable,\;
+      \textcolor{red}{Red} = unstable.\\
+      \textbf{LP} = Limit Point (saddle-node).
+    \end{column}
+    \begin{column}{0.46\textwidth}
+      \centering
+      \includegraphics[width=\linewidth]{2d}\\[4pt]
+      \small
+      Locus of LP points in $(I, w)$ parameter space.\\
+      \textbf{CP} = Cusp Point at $w\approx 4$ —\\
+      the two fold branches meet and annihilate.
+    \end{column}
+  \end{columns}
+
+  \medskip
+  The cusp at $w=4$ matches the analytical prediction: fold disappears exactly
+  where $\max\sig' = 1/w$.
+
+\end{frame}
+
+% ─────────────────────────────────────────────────────────────────────────────
+\section{2-Neuron}
+% ─────────────────────────────────────────────────────────────────────────────
+
+\begin{frame}{2-Neuron: Model Setup}
+
+  \begin{columns}[T]
+    \begin{column}{0.52\textwidth}
+      \textbf{Equations} ($\tau=1$, no external input):
+      \begin{align*}
+        \dot y_1 &= -y_1 + w_{11}\sig(y_1{+}\theta_1) + w_{21}\sig(y_2{+}\theta_2)\\
+        \dot y_2 &= -y_2 + w_{12}\sig(y_1{+}\theta_1) + w_{22}\sig(y_2{+}\theta_2)
+      \end{align*}
+
+      \textbf{Center-crossing biases} (Beer 1995):
+      \[
+        \theta_1 = -\tfrac{w_{11}+w_{21}}{2},\quad
+        \theta_2 = -\tfrac{w_{22}+w_{12}}{2}
+      \]
+      Guarantees $\sig(y_i^*{+}\theta_i)=\half$ at the central equilibrium
+      for all parameter values.
+    \end{column}
+    \begin{column}{0.44\textwidth}
+      \textbf{Synaptic input space} ($J$-space):
+      \[
+        J_1 = w_{21}\sig(y_2{+}\theta_2),\quad
+        J_2 = w_{12}\sig(y_1{+}\theta_1)
+      \]
+      Nullclines become S-shaped curves in $(J_1,J_2)$;
+      equilibria are intersections.
+
+      \medskip
+      \textbf{Two configurations:}
+      \begin{itemize}
+        \item \textbf{Symmetric}\quad $w_{12}=w_{21}=1$\\[2pt]
+          multiple fixed points, up to 9
+        \item \textbf{Antisymmetric}\quad $w_{12}=1,\; w_{21}=-1$\\[2pt]
+          limit cycles via Hopf bifurcation
+      \end{itemize}
+    \end{column}
+  \end{columns}
+
+\end{frame}
+
+% ─────────────────────────────────────────────────────────────────────────────
+
+\begin{frame}{2-Neuron: Jacobian at the Central Equilibrium}
+
+  At the central equilibrium $\sig'(0) = \tfrac{1}{4}$, so:
+  \[
+    J = \begin{pmatrix}
+      -1 + \dfrac{w_{11}}{4} & \dfrac{w_{21}}{4} \\[8pt]
+      \dfrac{w_{12}}{4}      & -1 + \dfrac{w_{22}}{4}
+    \end{pmatrix}
+  \]
+
+  \begin{columns}[T]
+    \begin{column}{0.46\textwidth}
+      \[
+        \mathrm{tr}(J) = -2 + \frac{w_{11}+w_{22}}{4}
+      \]
+      \[
+        \det(J) = \left(\frac{w_{11}-4}{4}\right)\!\left(\frac{w_{22}-4}{4}\right)
+                  - \frac{w_{12}w_{21}}{16}
+      \]
+    \end{column}
+    \begin{column}{0.50\textwidth}
+      \textbf{Stability conditions} ($\mathrm{tr}<0$ and $\det>0$):
+      \[
+        w_{11}+w_{22} < 8
+      \]
+      \[
+        (w_{11}-4)(w_{22}-4) > w_{12}w_{21}
+      \]
+      \medskip
+      All bifurcation boundaries follow analytically
+      from these two conditions.
+    \end{column}
+  \end{columns}
+
+\end{frame}
+
+% ─────────────────────────────────────────────────────────────────────────────
+
+\begin{frame}{2-Neuron: Symmetric Case \;($w_{12}=w_{21}=1$,\; $w_{12}w_{21}=+1$)}
+
+  \begin{columns}[T]
+    \begin{column}{0.52\textwidth}
+      \renewcommand{\arraystretch}{1.45}
+      \begin{tabular}{@{}p{2.6cm}p{4cm}@{}}
+        \toprule
+        \textbf{Curve} & \textbf{Equation / origin} \\
+        \midrule
+        Saddle-node\\(main, hyperbola)
+          & $(w_{11}-4)(w_{22}-4)=1$\\
+          & $\det J=0$ at central eq. \\[6pt]
+        Secondary\\saddle-nodes
+          & fold-tip of one nullcline\\
+          & crosses the other (see below) \\
+        \bottomrule
+      \end{tabular}
+
+      \medskip
+      \textbf{No Hopf possible}: $\mathrm{tr}J=0$ requires $w_{11}+w_{22}=8$,
+      but then $\det J = -(w_{11}-4)^2/16 - 1/16 < 0$
+      (always a saddle on that line).
+    \end{column}
+    \begin{column}{0.44\textwidth}
+      \textbf{Secondary SN — fold-tip condition}\\[4pt]
+      When $w_{11}>4$, the $y_1$-nullcline has a fold in $J$-space.
+      Fold tip at:
+      \[
+        s_1 = \tfrac{1 - \sqrt{1-4/w_{11}}}{2}
+      \]
+      \[
+        J_1^{\mathrm{tip}} = y_1 - w_{11}s_1,\quad
+        J_2^{\mathrm{tip}} = s_1
+      \]
+      Require tip to lie on $y_2$-nullcline → gives $w_{22}$ explicitly.
+      Fully analytical, no root-finding.
+
+      \medskip
+      Regions: 1 → 3 → 5 → 7 → 9 equilibria.
+    \end{column}
+  \end{columns}
+
+\end{frame}
+
+% ─────────────────────────────────────────────────────────────────────────────
+
+\begin{frame}{2-Neuron: Antisymmetric Case \;($w_{12}=1,\;w_{21}=-1$,\; $w_{12}w_{21}=-1$)}
+
+  \begin{columns}[T]
+    \begin{column}{0.52\textwidth}
+      \renewcommand{\arraystretch}{1.45}
+      \begin{tabular}{@{}p{2.6cm}p{4.2cm}@{}}
+        \toprule
+        \textbf{Curve} & \textbf{Equation / origin} \\
+        \midrule
+        Saddle-node\\(hyperbola)
+          & $(w_{11}-4)(w_{22}-4)=-1$\\
+          & $\det J=0$; other quadrants \\[6pt]
+        Hopf\\(dashed, segment)
+          & $w_{11}+w_{22}=8$\\
+          & $w_{11}\in(3,5)$ \;(where $\det J>0$) \\[6pt]
+        Node/spiral\\(dashed, diagonal)
+          & $w_{11}-w_{22}=\pm 2$\\
+          & $\mathrm{disc}(J)=0$; not a bifurcation \\[6pt]
+        Secondary SN & same fold-tip construction \\
+        \bottomrule
+      \end{tabular}
+    \end{column}
+    \begin{column}{0.44\textwidth}
+      \textbf{Key differences from symmetric case:}
+      \begin{itemize}
+        \item $w_{12}w_{21}<0$ \emph{raises} $\det J$ everywhere\\
+              → saddle-node is harder to reach
+        \item \textbf{Hopf segment}: central eq.\ loses stability via\\
+              complex eigenvalue pair crossing $i\mathbb{R}$\\
+              → stable \textbf{limit cycle} born
+        \item \textbf{Node/spiral lines}: overdamped vs.\ oscillatory
+              \emph{approach} to fixed point — no topological change,
+              dashed to signal this
+      \end{itemize}
+    \end{column}
+  \end{columns}
+
+\end{frame}
+
+\end{document}
