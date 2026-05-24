@@ -198,6 +198,20 @@ def simulate_trajectory(w, theta, tau, A, omega, y0, n_cycles):
     return sol.t, sol.y[0], A * np.sin(omega * sol.t)
 
 
+@st.cache_data
+def compute_equilibrium_surface(theta, n_w=100, n_y=180):
+    """
+    Equilibrium surface:  I(y, w) = y - w·σ(y+θ)
+    surfacecolor = stability indicator  -1 + w·σ'(y+θ)
+    """
+    w_vals = np.linspace(0.0, 10.0, n_w)
+    y_vals = np.linspace(-8.0,  8.0, n_y)
+    W, Y   = np.meshgrid(w_vals, y_vals)
+    I_surf   = Y - W * sigma(Y + theta)
+    stab_surf = -1.0 + W * sigma_prime(Y + theta)
+    return w_vals, y_vals, I_surf, stab_surf
+
+
 def nan_mask(y_vals, I_vals, stab, want_stable):
     mask  = stab < 0.0 if want_stable else stab >= 0.0
     return np.where(mask, y_vals, np.nan), np.where(mask, I_vals, np.nan)
@@ -213,6 +227,7 @@ def fold_I_at_w(w_val, w_cusp, I_lo, I_hi):
 with st.spinner("Computing…"):
     y_bif, I_bif, stab_bif        = compute_1d_bifurcation(w, theta, resolution)
     w_cusp, I_cusp_lo, I_cusp_hi  = compute_cusp(theta, resolution)
+    w_surf, y_surf, I_surf, stab_surf = compute_equilibrium_surface(theta)
     if show_traj1:
         t1, y1, I1 = simulate_trajectory(w, theta, tau, A, omega, y0_1, n_cycles)
     if show_traj2:
@@ -409,6 +424,82 @@ fig_ts.update_layout(
 )
 
 # ─────────────────────────────────────────────────────────────────────────────
+# FIGURE 4 — 3-D EQUILIBRIUM SURFACE
+# ─────────────────────────────────────────────────────────────────────────────
+
+fig_3d = go.Figure()
+
+# Main surface, colored by stability indicator
+fig_3d.add_trace(go.Surface(
+    x=w_surf, y=y_surf, z=I_surf,
+    surfacecolor=stab_surf,
+    colorscale=[
+        [0.0, "crimson"],
+        [0.42, "#f7e5b2"],
+        [0.5, "#f5f5f5"],
+        [0.58, "#c9d9f5"],
+        [1.0, "royalblue"],
+    ],
+    cmin=-2.0, cmax=2.0,
+    colorbar=dict(
+        title=dict(text="-1+wσ'<br>(stability)", side="right"),
+        len=0.6, thickness=14,
+        tickvals=[-2, -1, 0, 1, 2],
+        ticktext=["-2 (stable)", "-1", "0 = SN", "1", "2 (unstable)"],
+    ),
+    opacity=0.80,
+    name="Equilibrium surface",
+    showscale=True,
+    hovertemplate="w=%{x:.2f}<br>y=%{y:.2f}<br>I=%{z:.3f}<extra></extra>",
+))
+
+# Fold curves (saddle-node locus): stab = 0  →  σ'(y+θ) = 1/w
+_w_fold = np.linspace(4.05, 10.0, 400)
+for _sign, _col, _label in [(+1, "black", "SN fold (upper)"),
+                              (-1, "#cc0000",  "SN fold (lower)")]:
+    _disc = 1.0 - 4.0 / _w_fold
+    _s    = (1.0 + _sign * np.sqrt(np.maximum(_disc, 0.0))) / 2.0
+    _u    = np.log(_s / (1.0 - _s))
+    _yf   = _u - theta
+    _If   = _yf - _w_fold * _s
+    fig_3d.add_trace(go.Scatter3d(
+        x=_w_fold, y=_yf, z=_If,
+        mode="lines",
+        line=dict(color=_col, width=5),
+        name=_label,
+        hovertemplate="w=%{x:.2f}<br>y=%{y:.2f}<br>I=%{z:.3f}<extra>" + _label + "</extra>",
+    ))
+
+# Current-w slice: the S-curve the 1-D diagram shows
+_y_slice = np.linspace(-8.0, 8.0, 500)
+_I_slice = _y_slice - w * sigma(_y_slice + theta)
+fig_3d.add_trace(go.Scatter3d(
+    x=np.full_like(_y_slice, w), y=_y_slice, z=_I_slice,
+    mode="lines",
+    line=dict(color=GREEN, width=6),
+    name=f"Current w = {w:.1f}",
+    hovertemplate=f"w={w:.2f}<br>y=%{{y:.2f}}<br>I=%{{z:.3f}}<extra>w={w:.1f} slice</extra>",
+))
+
+fig_3d.update_layout(
+    title=dict(
+        text=f"3-D Equilibrium Surface  I(y,w) = y − w·σ(y+θ),  θ={theta:.1f}",
+        font=dict(size=16)),
+    scene=dict(
+        xaxis=dict(title="w  (self-weight)", range=[0, 10]),
+        yaxis=dict(title="y  (state)"),
+        zaxis=dict(title="I  (input)"),
+        camera=dict(eye=dict(x=1.6, y=-1.8, z=1.0)),
+        aspectratio=dict(x=1.0, y=1.2, z=0.8),
+    ),
+    height=600,
+    margin=dict(t=50, b=10, r=10, l=10),
+    legend=dict(x=0.0, y=0.98, xanchor="left",
+                bgcolor="rgba(255,255,255,0.85)",
+                bordercolor="rgba(0,0,0,0.12)", borderwidth=1),
+)
+
+# ─────────────────────────────────────────────────────────────────────────────
 # PAGE LAYOUT
 # ─────────────────────────────────────────────────────────────────────────────
 
@@ -455,6 +546,7 @@ with cusp_col:
     st.plotly_chart(fig_cusp, use_container_width=True)
 
 st.plotly_chart(fig_1d, use_container_width=True)
+st.plotly_chart(fig_3d, use_container_width=True)
 st.plotly_chart(fig_ts, use_container_width=True)
 
 # ─────────────────────────────────────────────────────────────────────────────
