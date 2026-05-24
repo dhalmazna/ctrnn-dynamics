@@ -24,34 +24,79 @@ def sigma_prime(x: np.ndarray) -> np.ndarray:
     return s * (1.0 - s)
 
 # ─────────────────────────────────────────────────────────────────────────────
+# PRESETS
+# ─────────────────────────────────────────────────────────────────────────────
+# Each preset is a dict whose keys match the widget key= parameters below.
+# Clicking a preset button writes these into session_state and reruns the app.
+
+PRESETS = {
+    "Hysteresis Jumps": {
+        # High A, low ω → trajectory quasi-statically follows S-curve
+        # and snaps between branches at the fold.  One trajectory is enough.
+        "w": 8.0, "theta": -4.0, "tau": 1.0,
+        "A": 3.0, "omega": 0.4, "n_cycles": 6, "resolution": 2000,
+        "show_traj1": True,  "t1_ic": 0.0,
+        "show_traj2": False, "t2_ic": 5.0,
+    },
+    "History Dependence": {
+        # A stays within the fold boundaries → no jumps.  Two trajectories
+        # from different y₀ settle on different stable branches.
+        "w": 8.0, "theta": -4.0, "tau": 1.0,
+        "A": 0.8, "omega": 0.4, "n_cycles": 8, "resolution": 2000,
+        "show_traj1": True,  "t1_ic": -1.0,
+        "show_traj2": True,  "t2_ic":  6.0,
+    },
+    "τ Effect (slow neuron)": {
+        # Large τ → neuron too sluggish to follow the fast input.
+        # Despite A crossing the fold, the trajectory doesn't jump.
+        "w": 8.0, "theta": -4.0, "tau": 3.0,
+        "A": 3.0, "omega": 1.5, "n_cycles": 5, "resolution": 2000,
+        "show_traj1": True,  "t1_ic": 0.0,
+        "show_traj2": False, "t2_ic": 5.0,
+    },
+}
+
+# ─────────────────────────────────────────────────────────────────────────────
 # SIDEBAR
 # ─────────────────────────────────────────────────────────────────────────────
 
 with st.sidebar:
+    # ── Presets ──────────────────────────────────────────────────────────────
+    st.markdown("**Presets**")
+    for preset_name, preset_vals in PRESETS.items():
+        if st.button(preset_name, use_container_width=True):
+            st.session_state.update(preset_vals)
+            st.rerun()
+    st.divider()
+
+    # ── Model parameters ─────────────────────────────────────────────────────
     st.header("Model Parameters")
     wt = st.columns(2)
-    w     = wt[0].slider("w",  0.0, 10.0, 5.0, 0.1,
+    w     = wt[0].slider("w",  0.0, 10.0, 5.0, 0.1, key="w",
                          help="Bistability appears for w > 4 (cusp point).")
-    theta = wt[1].slider("θ", -5.0,  5.0, 0.0, 0.1,
+    theta = wt[1].slider("θ", -5.0,  5.0, 0.0, 0.1, key="theta",
                          help="Shifts the S-curve left/right.")
-    tau   = st.slider("Time constant  τ", 0.1, 5.0, 1.0, 0.1,
+    tau   = st.slider("Time constant  τ", 0.1, 5.0, 1.0, 0.1, key="tau",
                       help="Scales response speed. Large τ → slow tracking.")
 
     st.markdown("---")
+    # ── Input signal ─────────────────────────────────────────────────────────
     st.header("Input  I(t) = A·sin(ωt)")
     ao = st.columns(2)
-    A     = ao[0].slider("A",        0.0, 5.0, 1.5, 0.1,
+    A     = ao[0].slider("A",         0.0, 5.0, 1.5, 0.1,  key="A",
                          help="Input amplitude.")
-    omega = ao[1].slider("ω (rad/s)", 0.01, 5.0, 1.0, 0.01,
+    omega = ao[1].slider("ω (rad/s)", 0.01, 5.0, 1.0, 0.01, key="omega",
                          help="Slow ω → quasi-static; fast ω → can't follow folds.")
 
     st.markdown("---")
+    # ── Simulation ───────────────────────────────────────────────────────────
     st.header("Simulation")
     nc = st.columns(2)
-    n_cycles   = nc[0].slider("Cycles", 1, 20, 5,
+    n_cycles   = nc[0].slider("Cycles", 1, 20, 5, key="n_cycles",
                               help="Duration = cycles × 2π/ω.")
     resolution = nc[1].select_slider("Resolution",
                                      options=[500, 1000, 2000, 3000], value=2000,
+                                     key="resolution",
                                      help="Bifurcation curve points.")
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -72,29 +117,26 @@ st.markdown("#### Trajectories")
 tc1, tc2 = st.columns(2)
 
 with tc1:
-    show_traj1 = st.checkbox("Show trajectory 1", value=True)
+    show_traj1 = st.checkbox("Show trajectory 1", value=True, key="show_traj1")
     y0_1 = st.slider("Start  y(0)", -6.0, 6.0, 0.0, 0.1,
                      key="t1_ic", disabled=not show_traj1)
 
 with tc2:
-    show_traj2 = st.checkbox("Show trajectory 2", value=True)
+    show_traj2 = st.checkbox("Show trajectory 2", value=True, key="show_traj2")
     y0_2 = st.slider("Start  y(0)", -6.0, 6.0, 5.0, 0.1,
                      key="t2_ic", disabled=not show_traj2)
 
 st.divider()
 
 # ─────────────────────────────────────────────────────────────────────────────
-# COMPUTATION  A — 1-D BIFURCATION DIAGRAM
+# COMPUTATIONS
 # ─────────────────────────────────────────────────────────────────────────────
 
 @st.cache_data
 def compute_1d_bifurcation(w, theta, n_pts):
     """
     Numerical continuation: treat y as the free parameter.
-
     From  0 = -y + w·σ(y+θ) + I  →  I(y) = y - w·σ(y+θ).
-    Traces the full S-curve including the fold without fsolve getting stuck.
-
     Stability:  ∂f/∂y = -1 + w·σ'(y+θ)  — negative → stable.
     """
     y    = np.linspace(-8.0, 8.0, n_pts)
@@ -103,19 +145,11 @@ def compute_1d_bifurcation(w, theta, n_pts):
     return y, I, stab
 
 
-# ─────────────────────────────────────────────────────────────────────────────
-# COMPUTATION  B — 2-D CUSP DIAGRAM
-# ─────────────────────────────────────────────────────────────────────────────
-
 @st.cache_data
 def compute_cusp(theta, n_pts):
     """
     Numerically find saddle-node locus in (I, w) space via fsolve.
-
-    At each w > 4, solve:
-        f = 0   →  -y + w·σ(y+θ) + I = 0
-        ∂f/∂y = 0  →  -1 + w·σ'(y+θ) = 0
-    for (y, I).  Two solutions per w give left/right fold boundaries.
+    At each w > 4: solve  f=0  and  ∂f/∂y=0  simultaneously for (y, I).
     """
     w_sweep = np.linspace(4.05, 10.0, n_pts)
 
@@ -127,7 +161,6 @@ def compute_cusp(theta, n_pts):
         ]
 
     w_found, I_left, I_right = [], [], []
-
     for wv in w_sweep:
         disc = 1.0 - 4.0 / wv
         if disc < 0.0:
@@ -152,16 +185,9 @@ def compute_cusp(theta, n_pts):
     return np.array(w_found), np.array(I_left), np.array(I_right)
 
 
-# ─────────────────────────────────────────────────────────────────────────────
-# COMPUTATION  C — ODE TRAJECTORY
-# ─────────────────────────────────────────────────────────────────────────────
-
 @st.cache_data
 def simulate_trajectory(w, theta, tau, A, omega, y0, n_cycles):
-    """
-    Integrate  τ·dy/dt = -y + w·σ(y+θ) + A·sin(ωt)  with RK45.
-    Large τ slows tracking — trajectory may miss hysteresis jumps at high ω.
-    """
+    """Integrate  τ·dy/dt = -y + w·σ(y+θ) + A·sin(ωt)  with RK45."""
     def rhs(t, y_vec):
         return [(-y_vec[0] + w * sigma(y_vec[0] + theta) + A * np.sin(omega * t)) / tau]
 
@@ -172,12 +198,7 @@ def simulate_trajectory(w, theta, tau, A, omega, y0, n_cycles):
     return sol.t, sol.y[0], A * np.sin(omega * sol.t)
 
 
-# ─────────────────────────────────────────────────────────────────────────────
-# HELPERS
-# ─────────────────────────────────────────────────────────────────────────────
-
 def nan_mask(y_vals, I_vals, stab, want_stable):
-    """NaN-mask arrays so Plotly draws clean stable/unstable segments."""
     mask  = stab < 0.0 if want_stable else stab >= 0.0
     return np.where(mask, y_vals, np.nan), np.where(mask, I_vals, np.nan)
 
@@ -189,13 +210,9 @@ def fold_I_at_w(w_val, w_cusp, I_lo, I_hi):
     return float(I_lo[idx]), float(I_hi[idx])
 
 
-# ─────────────────────────────────────────────────────────────────────────────
-# RUN COMPUTATIONS
-# ─────────────────────────────────────────────────────────────────────────────
-
 with st.spinner("Computing…"):
-    y_bif, I_bif, stab_bif   = compute_1d_bifurcation(w, theta, resolution)
-    w_cusp, I_cusp_lo, I_cusp_hi = compute_cusp(theta, resolution)
+    y_bif, I_bif, stab_bif        = compute_1d_bifurcation(w, theta, resolution)
+    w_cusp, I_cusp_lo, I_cusp_hi  = compute_cusp(theta, resolution)
     if show_traj1:
         t1, y1, I1 = simulate_trajectory(w, theta, tau, A, omega, y0_1, n_cycles)
     if show_traj2:
@@ -203,9 +220,8 @@ with st.spinner("Computing…"):
 
 stable_y, stable_I     = nan_mask(y_bif, I_bif, stab_bif, True)
 unstable_y, unstable_I = nan_mask(y_bif, I_bif, stab_bif, False)
-
-sn_lo, sn_hi = fold_I_at_w(w, w_cusp, I_cusp_lo, I_cusp_hi)
-I_tip = -theta - 2.0   # analytical cusp tip (w=4, σ=0.5)
+sn_lo, sn_hi           = fold_I_at_w(w, w_cusp, I_cusp_lo, I_cusp_hi)
+I_tip                  = -theta - 2.0   # analytical cusp tip at w=4
 
 # ─────────────────────────────────────────────────────────────────────────────
 # COLORS
@@ -246,7 +262,6 @@ fig_cusp.add_trace(go.Scatter(
     name=f"Cusp tip  (I={I_tip:.2f}, w=4)",
     hovertemplate=f"Cusp tip<br>I={I_tip:.3f}<br>w=4<extra></extra>",
 ))
-
 if show_traj1:
     fig_cusp.add_trace(go.Scatter(
         x=[-A, A], y=[w, w], mode="lines+markers",
@@ -294,7 +309,6 @@ fig_1d.add_trace(go.Scatter(
     hovertemplate="I=%{x:.3f}<br>y*=%{y:.3f}<extra>Unstable</extra>",
 ))
 
-# Saddle-node markers (interpolated zero-crossings of stability)
 if sn_lo is not None:
     sn_idx = np.where(np.diff(np.sign(stab_bif)))[0]
     sn_I, sn_y = [], []
@@ -326,7 +340,6 @@ if show_traj1:
         name=f"Traj 1 start  (y₀={y0_1:.1f})",
         hovertemplate=f"Start y₀={y0_1:.2f}<extra></extra>",
     ))
-
 if show_traj2:
     fig_1d.add_trace(go.Scatter(
         x=I2, y=y2, mode="lines",
@@ -361,12 +374,9 @@ fig_1d.update_layout(
 
 fig_ts = go.Figure()
 
-# Determine a reference time axis (use whichever trajectory is active)
 _t_ref = t1 if show_traj1 else (t2 if show_traj2 else np.linspace(0, n_cycles * 2 * np.pi / omega, 500))
-_I_ref = A * np.sin(omega * _t_ref)
-
 fig_ts.add_trace(go.Scatter(
-    x=_t_ref, y=_I_ref, mode="lines",
+    x=_t_ref, y=A * np.sin(omega * _t_ref), mode="lines",
     line=dict(color="gray", width=1.5, dash="dot"), name="Input  I(t)",
     hovertemplate="t=%{x:.2f}<br>I=%{y:.3f}<extra>I(t)</extra>",
 ))
@@ -410,7 +420,7 @@ with info_col:
     if bistable:
         st.success(f"**w = {w:.1f} > 4 → bistable.**  Two stable branches co-exist.")
     else:
-        st.info(f"**w = {w:.1f} ≤ 4 → monostable.**  Monotone curve, one equilibrium per I.")
+        st.info(f"**w = {w:.1f} ≤ 4 → monostable.**  One equilibrium per I.")
 
     if bistable and sn_lo is not None:
         crosses = A > abs(sn_lo) or A > abs(sn_hi)
