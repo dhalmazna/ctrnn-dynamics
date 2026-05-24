@@ -26,13 +26,6 @@ from scipy.linalg import eigvals
 # PAGE SETUP
 # ─────────────────────────────────────────────────────────────────────────────
 
-st.set_page_config(
-    page_title="2-Neuron CTRNN",
-    page_icon="🧠",
-    layout="wide",
-    initial_sidebar_state="expanded",
-)
-
 st.title("2-Neuron CTRNN — Center-Crossing Network")
 st.caption("Beer (1995) §3.3.1 · Bifurcations visualised in Synaptic Input Space")
 
