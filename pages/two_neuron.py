@@ -373,7 +373,9 @@ st.plotly_chart(fig_bif, use_container_width=True)
 th1 = -(w11 + w21) / 2.0
 th2 = -(w22 + w12) / 2.0
 
-centre_stable = (w11 - 4.0) * (w22 - 4.0) >= w12w21
+det_J = (w11 - 4.0) * (w22 - 4.0) - w12w21   # > 0: not a saddle
+tr_J  = (w11 + w22) / 4.0 - 2.0              # < 0: not Hopf-unstable
+centre_stable = det_J > 0 and tr_J < 0
 
 # ─────────────────────────────────────────────────────────────────────────────
 # COMPUTE NULLCLINES + TRAJECTORY
@@ -407,8 +409,8 @@ st.info(
     f"{stab_icon}  **w₁₁={w11:.2f}, w₂₂={w22:.2f}** | "
     f"θ₁={th1:.2f}, θ₂={th2:.2f} | "
     f"Central equilibrium: **{stab_word}**  "
-    f"[(w₁₁−4)(w₂₂−4)={( w11-4)*(w22-4):.2f} {'≥' if centre_stable else '<'} "
-    f"w₁₂w₂₁={w12w21:.1f}]",
+    f"[det(J)={(det_J/16):.3f} {'>' if det_J>0 else '≤'} 0,  "
+    f"tr(J)={tr_J:.3f} {'<' if tr_J<0 else '≥'} 0]",
     icon=None,
 )
 
